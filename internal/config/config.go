@@ -32,6 +32,26 @@ type Config struct {
 	// Postgres connection string. Empty uses the in-memory store, which is
 	// only suitable for local development.
 	DatabaseURL string
+
+	// AWS KMS key used to seal/unseal owner keys (see internal/keystore).
+	// May be a key id, key ARN, alias name, or alias ARN. Leave empty to
+	// fall back to the in-memory, dev-only key store — the service warns
+	// loudly at startup when it does.
+	AWSKMSKeyID string
+
+	// AWS region the KMS key above lives in, e.g. "us-east-1".
+	AWSRegion string
+
+	// Standard AWS credentials. SessionToken is optional (set it when
+	// using temporary credentials, e.g. an assumed IAM role). In
+	// production, prefer sourcing these from your platform's normal
+	// credential mechanism (an ECS/EKS task role, etc.) rather than static
+	// env vars — but reading them from the environment here keeps this
+	// service's config loading uniform and still works fine with
+	// short-lived credentials injected by most such mechanisms.
+	AWSAccessKeyID     string
+	AWSSecretAccessKey string
+	AWSSessionToken    string
 }
 
 // Load reads configuration from the environment and validates the fields
@@ -40,13 +60,18 @@ type Config struct {
 // instead, with the actual BMONI error attached).
 func Load() (*Config, error) {
 	cfg := &Config{
-		Port:                getEnv("PORT", "8080"),
-		BmoniBaseURL:        getEnv("BMONI_BASE_URL", "https://embedded-dev.bmoni.com"),
-		BmoniAPIKey:         os.Getenv("BMONI_API_KEY"),
-		BmoniPartnerID:      os.Getenv("BMONI_PARTNER_ID"),
-		WebhookSecret:       os.Getenv("BMONI_WEBHOOK_SECRET"),
-		WebhookCallbackURL:  os.Getenv("WEBHOOK_CALLBACK_URL"),
-		DatabaseURL:         os.Getenv("DATABASE_URL"),
+		Port:               getEnv("PORT", "8080"),
+		BmoniBaseURL:       getEnv("BMONI_BASE_URL", "https://embedded-dev.bmoni.com"),
+		BmoniAPIKey:        os.Getenv("BMONI_API_KEY"),
+		BmoniPartnerID:     os.Getenv("BMONI_PARTNER_ID"),
+		WebhookSecret:      os.Getenv("BMONI_WEBHOOK_SECRET"),
+		WebhookCallbackURL: os.Getenv("WEBHOOK_CALLBACK_URL"),
+		DatabaseURL:        os.Getenv("DATABASE_URL"),
+		AWSKMSKeyID:        os.Getenv("AWS_KMS_KEY_ID"),
+		AWSRegion:          getEnv("AWS_REGION", "us-east-1"),
+		AWSAccessKeyID:     os.Getenv("AWS_ACCESS_KEY_ID"),
+		AWSSecretAccessKey: os.Getenv("AWS_SECRET_ACCESS_KEY"),
+		AWSSessionToken:    os.Getenv("AWS_SESSION_TOKEN"),
 	}
 
 	if cfg.BmoniAPIKey == "" {
