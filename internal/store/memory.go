@@ -12,16 +12,20 @@ import (
 // implementation of the same interfaces before you have real money moving
 // through this.
 type MemoryStore struct {
-	mu       sync.RWMutex
-	smes     map[string]*SME
-	invoices map[string]*Invoice
+	mu                 sync.RWMutex
+	smes               map[string]*SME
+	invoices           map[string]*Invoice
+	withdrawalAccounts map[string]*WithdrawalAccount
+	withdrawals        map[string]*Withdrawal
 }
 
 // NewMemoryStore returns a ready-to-use in-memory store.
 func NewMemoryStore() *MemoryStore {
 	return &MemoryStore{
-		smes:     make(map[string]*SME),
-		invoices: make(map[string]*Invoice),
+		smes:               make(map[string]*SME),
+		invoices:           make(map[string]*Invoice),
+		withdrawalAccounts: make(map[string]*WithdrawalAccount),
+		withdrawals:        make(map[string]*Withdrawal),
 	}
 }
 
@@ -129,5 +133,84 @@ func (m *MemoryStore) UpdateInvoice(ctx context.Context, inv *Invoice) error {
 	}
 	cp := *inv
 	m.invoices[inv.ID] = &cp
+	return nil
+}
+
+// -- WithdrawalAccountStore --
+
+func (m *MemoryStore) CreateWithdrawalAccount(ctx context.Context, wa *WithdrawalAccount) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	cp := *wa
+	m.withdrawalAccounts[wa.ID] = &cp
+	return nil
+}
+
+func (m *MemoryStore) GetWithdrawalAccount(ctx context.Context, id string) (*WithdrawalAccount, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	wa, ok := m.withdrawalAccounts[id]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	cp := *wa
+	return &cp, nil
+}
+
+func (m *MemoryStore) ListWithdrawalAccountsBySME(ctx context.Context, smeID string) ([]*WithdrawalAccount, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	var out []*WithdrawalAccount
+	for _, wa := range m.withdrawalAccounts {
+		if wa.SMEID == smeID {
+			cp := *wa
+			out = append(out, &cp)
+		}
+	}
+	return out, nil
+}
+
+// -- WithdrawalStore --
+
+func (m *MemoryStore) CreateWithdrawal(ctx context.Context, w *Withdrawal) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	cp := *w
+	m.withdrawals[w.ID] = &cp
+	return nil
+}
+
+func (m *MemoryStore) GetWithdrawal(ctx context.Context, id string) (*Withdrawal, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	w, ok := m.withdrawals[id]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	cp := *w
+	return &cp, nil
+}
+
+func (m *MemoryStore) ListWithdrawalsBySME(ctx context.Context, smeID string) ([]*Withdrawal, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	var out []*Withdrawal
+	for _, w := range m.withdrawals {
+		if w.SMEID == smeID {
+			cp := *w
+			out = append(out, &cp)
+		}
+	}
+	return out, nil
+}
+
+func (m *MemoryStore) UpdateWithdrawal(ctx context.Context, w *Withdrawal) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.withdrawals[w.ID]; !ok {
+		return ErrNotFound
+	}
+	cp := *w
+	m.withdrawals[w.ID] = &cp
 	return nil
 }

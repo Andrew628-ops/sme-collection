@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"time"
 )
@@ -67,6 +68,59 @@ func (c *Client) do(ctx context.Context, method, path string, body any, out any)
 		req.Header.Set("Content-Type", "application/json")
 	}
 
+	return c.doRequest(req, out)
+}
+
+// UploadFile is a single file to attach to a multipart KYC document upload.
+// Filename is only used to populate the multipart part's filename — BMONI
+// determines the actual document type from the accompanying form Fields
+// (e.g. "type": "passport"), not from the filename or extension.
+type UploadFile struct {
+	FieldName string // multipart field name BMONI expects for the file itself, e.g. "front"
+	Filename  string
+	Content   io.Reader
+}
+
+// doMultipart POSTs a multipart/form-data request — used only by the KYC
+// document-upload endpoints. fields are plain form values (document type,
+// document number, issuing country, etc.); files are one or more file
+// parts (BMONI's identification upload accepts "front" and, optionally,
+// "additional").
+func (c *Client) doMultipart(ctx context.Context, path string, fields map[string]string, files []UploadFile, out any) error {
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+
+	for key, val := range fields {
+		if err := mw.WriteField(key, val); err != nil {
+			return fmt.Errorf("write field %s: %w", key, err)
+		}
+	}
+	for _, f := range files {
+		part, err := mw.CreateFormFile(f.FieldName, f.Filename)
+		if err != nil {
+			return fmt.Errorf("create form file %s: %w", f.FieldName, err)
+		}
+		if _, err := io.Copy(part, f.Content); err != nil {
+			return fmt.Errorf("copy file content for %s: %w", f.FieldName, err)
+		}
+	}
+	if err := mw.Close(); err != nil {
+		return fmt.Errorf("close multipart writer: %w", err)
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+path, &buf)
+	if err != nil {
+		return fmt.Errorf("build multipart request: %w", err)
+	}
+	req.Header.Set("x-api-key", c.apiKey)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+
+	return c.doRequest(req, out)
+}
+
+// doRequest executes an already-built request and decodes a JSON response,
+// shared by the JSON (do) and multipart (doMultipart) paths.
+func (c *Client) doRequest(req *http.Request, out any) error {
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return fmt.Errorf("bmoni request failed: %w", err)
@@ -118,8 +172,8 @@ type OwnerProofChallenge struct {
 }
 
 type ownerProofChallengeResponse struct {
-	Success bool                 `json:"success"`
-	Data    OwnerProofChallenge  `json:"data"`
+	Success bool                `json:"success"`
+	Data    OwnerProofChallenge `json:"data"`
 }
 
 // RequestOwnerProofChallenge asks BMONI for the EIP-191 message the owner
@@ -128,7 +182,7 @@ type ownerProofChallengeResponse struct {
 func (c *Client) RequestOwnerProofChallenge(ctx context.Context, userID, currency, ownerAddress string) (*OwnerProofChallenge, error) {
 	path := fmt.Sprintf("/v1/users/%s/smart-wallets/owner-proof-challenges", userID)
 	body := map[string]string{
-		"currency":          currency,
+		"currency":         currency,
 		"userOwnerAddress": ownerAddress,
 	}
 	var out ownerProofChallengeResponse

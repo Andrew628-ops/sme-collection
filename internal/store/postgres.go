@@ -52,6 +52,13 @@ func (p *PostgresStore) Close() error {
 	return p.db.Close()
 }
 
+// DB returns the underlying connection pool, so other packages that need
+// their own tables in the same database (see internal/keystore) can share
+// it rather than opening a second pool.
+func (p *PostgresStore) DB() *sql.DB {
+	return p.db
+}
+
 // -- SMEStore --
 
 func (p *PostgresStore) Create(ctx context.Context, s *SME) error {
@@ -248,4 +255,126 @@ func checkRowsAffected(res sql.Result) error {
 		return ErrNotFound
 	}
 	return nil
+}
+
+// -- WithdrawalAccountStore --
+
+func (p *PostgresStore) CreateWithdrawalAccount(ctx context.Context, wa *WithdrawalAccount) error {
+	_, err := p.db.ExecContext(ctx, `
+		INSERT INTO withdrawal_accounts (
+			id, sme_id, bmoni_bank_account_id, account_number, bank_code, bank_name, account_holder_name, created_at
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+		wa.ID, wa.SMEID, wa.BmoniBankAccountID, wa.AccountNumber, wa.BankCode, wa.BankName, wa.AccountHolderName, wa.CreatedAt,
+	)
+	if err != nil {
+		return fmt.Errorf("insert withdrawal account: %w", err)
+	}
+	return nil
+}
+
+const withdrawalAccountColumns = `
+	id, sme_id, bmoni_bank_account_id, account_number, bank_code, bank_name, account_holder_name, created_at`
+
+func scanWithdrawalAccount(row interface{ Scan(...any) error }) (*WithdrawalAccount, error) {
+	var wa WithdrawalAccount
+	err := row.Scan(
+		&wa.ID, &wa.SMEID, &wa.BmoniBankAccountID, &wa.AccountNumber, &wa.BankCode, &wa.BankName, &wa.AccountHolderName, &wa.CreatedAt,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("scan withdrawal account: %w", err)
+	}
+	return &wa, nil
+}
+
+func (p *PostgresStore) GetWithdrawalAccount(ctx context.Context, id string) (*WithdrawalAccount, error) {
+	row := p.db.QueryRowContext(ctx, `SELECT `+withdrawalAccountColumns+` FROM withdrawal_accounts WHERE id = $1`, id)
+	return scanWithdrawalAccount(row)
+}
+
+func (p *PostgresStore) ListWithdrawalAccountsBySME(ctx context.Context, smeID string) ([]*WithdrawalAccount, error) {
+	rows, err := p.db.QueryContext(ctx, `SELECT `+withdrawalAccountColumns+` FROM withdrawal_accounts WHERE sme_id = $1 ORDER BY created_at DESC`, smeID)
+	if err != nil {
+		return nil, fmt.Errorf("list withdrawal accounts: %w", err)
+	}
+	defer rows.Close()
+
+	var out []*WithdrawalAccount
+	for rows.Next() {
+		wa, err := scanWithdrawalAccount(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, wa)
+	}
+	return out, rows.Err()
+}
+
+// -- WithdrawalStore --
+
+func (p *PostgresStore) CreateWithdrawal(ctx context.Context, w *Withdrawal) error {
+	_, err := p.db.ExecContext(ctx, `
+		INSERT INTO withdrawals (
+			id, sme_id, withdrawal_account_id, amount_ngn, bmoni_proposal_id, status, created_at, updated_at
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+		w.ID, w.SMEID, w.WithdrawalAccountID, w.AmountNGN, w.BmoniProposalID, w.Status, w.CreatedAt, w.UpdatedAt,
+	)
+	if err != nil {
+		return fmt.Errorf("insert withdrawal: %w", err)
+	}
+	return nil
+}
+
+const withdrawalColumns = `
+	id, sme_id, withdrawal_account_id, amount_ngn, bmoni_proposal_id, status, created_at, updated_at`
+
+func scanWithdrawal(row interface{ Scan(...any) error }) (*Withdrawal, error) {
+	var w Withdrawal
+	err := row.Scan(
+		&w.ID, &w.SMEID, &w.WithdrawalAccountID, &w.AmountNGN, &w.BmoniProposalID, &w.Status, &w.CreatedAt, &w.UpdatedAt,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("scan withdrawal: %w", err)
+	}
+	return &w, nil
+}
+
+func (p *PostgresStore) GetWithdrawal(ctx context.Context, id string) (*Withdrawal, error) {
+	row := p.db.QueryRowContext(ctx, `SELECT `+withdrawalColumns+` FROM withdrawals WHERE id = $1`, id)
+	return scanWithdrawal(row)
+}
+
+func (p *PostgresStore) ListWithdrawalsBySME(ctx context.Context, smeID string) ([]*Withdrawal, error) {
+	rows, err := p.db.QueryContext(ctx, `SELECT `+withdrawalColumns+` FROM withdrawals WHERE sme_id = $1 ORDER BY created_at DESC`, smeID)
+	if err != nil {
+		return nil, fmt.Errorf("list withdrawals: %w", err)
+	}
+	defer rows.Close()
+
+	var out []*Withdrawal
+	for rows.Next() {
+		w, err := scanWithdrawal(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, w)
+	}
+	return out, rows.Err()
+}
+
+func (p *PostgresStore) UpdateWithdrawal(ctx context.Context, w *Withdrawal) error {
+	res, err := p.db.ExecContext(ctx, `
+		UPDATE withdrawals SET bmoni_proposal_id = $2, status = $3, updated_at = $4
+		WHERE id = $1`,
+		w.ID, w.BmoniProposalID, w.Status, w.UpdatedAt,
+	)
+	if err != nil {
+		return fmt.Errorf("update withdrawal: %w", err)
+	}
+	return checkRowsAffected(res)
 }

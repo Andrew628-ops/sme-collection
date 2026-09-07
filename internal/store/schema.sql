@@ -61,3 +61,35 @@ CREATE TABLE IF NOT EXISTS owner_keys (
     ciphertext     BYTEA NOT NULL,
     created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Registered Nigerian bank accounts SMEs withdraw collected funds to.
+-- bmoni_bank_account_id is what internal/bmoni's offramp call references —
+-- registering is a one-time step per bank account.
+CREATE TABLE IF NOT EXISTS withdrawal_accounts (
+    id                     TEXT PRIMARY KEY,
+    sme_id                 TEXT NOT NULL REFERENCES smes(id),
+    bmoni_bank_account_id  TEXT NOT NULL,
+    account_number         TEXT NOT NULL,
+    bank_code              TEXT NOT NULL,
+    bank_name              TEXT NOT NULL,
+    account_holder_name    TEXT NOT NULL,
+    created_at             TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_withdrawal_accounts_sme ON withdrawal_accounts (sme_id);
+
+-- One row per withdrawal attempt — an audit trail for real money movement,
+-- kept independent of BMONI's own proposal record (see store.Withdrawal's
+-- doc comment for why).
+CREATE TABLE IF NOT EXISTS withdrawals (
+    id                     TEXT PRIMARY KEY,
+    sme_id                 TEXT NOT NULL REFERENCES smes(id),
+    withdrawal_account_id  TEXT NOT NULL REFERENCES withdrawal_accounts(id),
+    amount_ngn             NUMERIC(18, 2) NOT NULL,
+    bmoni_proposal_id      TEXT NOT NULL DEFAULT '',
+    status                 TEXT NOT NULL DEFAULT 'pending_signature',
+    created_at             TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at             TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_withdrawals_sme ON withdrawals (sme_id);

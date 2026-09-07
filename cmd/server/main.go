@@ -8,8 +8,11 @@ import (
 	"os"
 
 	"github.com/example/sme-collection/internal/api"
+	"github.com/example/sme-collection/internal/awssig"
 	"github.com/example/sme-collection/internal/bmoni"
 	"github.com/example/sme-collection/internal/config"
+	"github.com/example/sme-collection/internal/keystore"
+	"github.com/example/sme-collection/internal/kms"
 	"github.com/example/sme-collection/internal/store"
 	"github.com/example/sme-collection/internal/webhook"
 )
@@ -23,26 +26,49 @@ func main() {
 		os.Exit(1)
 	}
 
-	// MemoryKeyStore is dev-only regardless of which SMEStore/InvoiceStore
-	// backs the rest of the service — see its doc comment. Swap in a real
-	// secrets manager before handling real funds.
-	keyStore := api.NewMemoryKeyStore()
-
 	var smeStore store.SMEStore
 	var invoiceStore store.InvoiceStore
+	var withdrawalAccountStore store.WithdrawalAccountStore
+	var withdrawalStore store.WithdrawalStore
+	var pg *store.PostgresStore
 	if cfg.DatabaseURL != "" {
-		pg, err := store.OpenPostgresStore(cfg.DatabaseURL)
+		pg, err = store.OpenPostgresStore(cfg.DatabaseURL)
 		if err != nil {
 			log.Error("failed to connect to postgres", "error", err)
 			os.Exit(1)
 		}
 		defer pg.Close()
 		smeStore, invoiceStore = pg, pg
+		withdrawalAccountStore, withdrawalStore = pg, pg
 		log.Info("using postgres store")
 	} else {
 		log.Warn("DATABASE_URL not set — using in-memory store (state resets on restart, dev only)")
 		mem := store.NewMemoryStore()
 		smeStore, invoiceStore = mem, mem
+		withdrawalAccountStore, withdrawalStore = mem, mem
+	}
+
+	// KeyStore: KMS-backed (encrypted at rest) when both a KMS key and a
+	// Postgres connection are configured; otherwise the plaintext,
+	// dev-only in-memory store, with a loud warning either way it's used.
+	var keyStore api.KeyStore
+	switch {
+	case cfg.AWSKMSKeyID != "" && pg != nil:
+		creds := awssig.Credentials{
+			AccessKeyID:     cfg.AWSAccessKeyID,
+			SecretAccessKey: cfg.AWSSecretAccessKey,
+			SessionToken:    cfg.AWSSessionToken,
+		}
+		kmsClient := kms.New(cfg.AWSRegion, creds)
+		sealer := keystore.NewKMSSealer(kmsClient, cfg.AWSKMSKeyID)
+		keyStore = keystore.NewPostgresStore(pg.DB(), sealer)
+		log.Info("using KMS-backed key store", "kms_key_id", cfg.AWSKMSKeyID, "region", cfg.AWSRegion)
+	case cfg.AWSKMSKeyID != "" && pg == nil:
+		log.Warn("AWS_KMS_KEY_ID is set but DATABASE_URL is not — the KMS key store needs Postgres for the owner_keys table; falling back to in-memory")
+		keyStore = api.NewMemoryKeyStore()
+	default:
+		log.Warn("AWS_KMS_KEY_ID not set — owner keys are held in-memory, UNENCRYPTED, and lost on restart. Do not use this for real funds.")
+		keyStore = api.NewMemoryKeyStore()
 	}
 
 	bmoniClient := bmoni.New(cfg.BmoniBaseURL, cfg.BmoniAPIKey)
@@ -53,11 +79,13 @@ func main() {
 	webhookHandler := webhook.New(cfg.WebhookSecret, smeStore, invoiceStore, log)
 
 	apiServer := &api.Server{
-		BMONI:    bmoniClient,
-		SMEs:     smeStore,
-		Invoices: invoiceStore,
-		Keys:     keyStore,
-		Log:      log,
+		BMONI:              bmoniClient,
+		SMEs:               smeStore,
+		Invoices:           invoiceStore,
+		WithdrawalAccounts: withdrawalAccountStore,
+		Withdrawals:        withdrawalStore,
+		Keys:               keyStore,
+		Log:                log,
 	}
 
 	mux := http.NewServeMux()

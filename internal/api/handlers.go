@@ -22,10 +22,12 @@ import (
 
 // Server holds every dependency the HTTP handlers need.
 type Server struct {
-	BMONI    *bmoni.Client
-	SMEs     store.SMEStore
-	Invoices store.InvoiceStore
-	Log      *slog.Logger
+	BMONI              *bmoni.Client
+	SMEs               store.SMEStore
+	Invoices           store.InvoiceStore
+	WithdrawalAccounts store.WithdrawalAccountStore
+	Withdrawals        store.WithdrawalStore
+	Log                *slog.Logger
 
 	// KeyStore persists exported owner-key hex strings, keyed by BMONI
 	// user ID (the id is known before our own SME record is written, and
@@ -51,8 +53,17 @@ type KeyStore interface {
 func (s *Server) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/smes", s.handleOnboardSME)
 	mux.HandleFunc("GET /api/smes/{id}", s.handleGetSME)
+	mux.HandleFunc("GET /api/smes/{id}/balances", s.handleGetBalances)
+	mux.HandleFunc("POST /api/smes/{id}/kyc/nigeria", s.handleSubmitNGNKYC)
+	mux.HandleFunc("POST /api/smes/{id}/kyc/documents/identification", s.handleUploadIdentificationDocument)
 	mux.HandleFunc("POST /api/smes/{id}/invoices", s.handleCreateInvoice)
 	mux.HandleFunc("GET /api/smes/{id}/invoices", s.handleListInvoices)
+	mux.HandleFunc("POST /api/smes/{id}/withdrawal-accounts/nigeria/verify", s.handleVerifyNigerianAccount)
+	mux.HandleFunc("POST /api/smes/{id}/withdrawal-accounts/nigeria", s.handleRegisterWithdrawalAccount)
+	mux.HandleFunc("GET /api/smes/{id}/withdrawal-accounts", s.handleListWithdrawalAccounts)
+	mux.HandleFunc("POST /api/smes/{id}/withdrawals", s.handleCreateWithdrawal)
+	mux.HandleFunc("GET /api/smes/{id}/withdrawals", s.handleListWithdrawals)
+	mux.HandleFunc("GET /api/smes/{id}/withdrawals/{withdrawalId}", s.handleGetWithdrawal)
 }
 
 // handleOnboardSME runs BMONI lifecycle stages 1-2: create the BMONI user,
@@ -130,7 +141,7 @@ func (s *Server) handleOnboardSME(w http.ResponseWriter, r *http.Request) {
 		OwnerAddress:     key.Address(),
 		SmartWalletID:    wallet.ID,
 		NGNWalletAddress: wallet.Address,
-		OnboardingStatus: "pending_kyc",
+		OnboardingStatus: store.OnboardingStatusPendingKYC,
 	}
 	if err := s.SMEs.Create(ctx, sme); err != nil {
 		s.Log.Error("sme persistence failed", "error", err)
@@ -151,6 +162,23 @@ func (s *Server) handleGetSME(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, sme)
+}
+
+// handleGetBalances proxies the SME's live wallet balances from BMONI —
+// deliberately not cached or persisted locally, since a stale balance in a
+// payments product is worse than a slightly slower read.
+func (s *Server) handleGetBalances(w http.ResponseWriter, r *http.Request) {
+	sme, err := s.getSMEOr404(w, r)
+	if err != nil {
+		return
+	}
+	balances, err := s.BMONI.GetBalances(r.Context(), sme.BmoniUserID)
+	if err != nil {
+		s.Log.Error("get balances failed", "sme_id", sme.ID, "error", err)
+		httpError(w, http.StatusBadGateway, "could not fetch balances")
+		return
+	}
+	writeJSON(w, http.StatusOK, balances)
 }
 
 func (s *Server) handleCreateInvoice(w http.ResponseWriter, r *http.Request) {

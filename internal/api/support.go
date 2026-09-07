@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"crypto/rand"
 	"fmt"
 	"sync"
@@ -30,14 +31,14 @@ func NewMemoryKeyStore() *MemoryKeyStore {
 	return &MemoryKeyStore{keys: make(map[string]string)}
 }
 
-func (m *MemoryKeyStore) Put(smeID, hexKey string) error {
+func (m *MemoryKeyStore) Put(ctx context.Context, smeID, hexKey string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.keys[smeID] = hexKey
 	return nil
 }
 
-func (m *MemoryKeyStore) Get(smeID string) (string, error) {
+func (m *MemoryKeyStore) Get(ctx context.Context, smeID string) (string, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	k, ok := m.keys[smeID]
