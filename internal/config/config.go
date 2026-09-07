@@ -52,6 +52,13 @@ type Config struct {
 	AWSAccessKeyID     string
 	AWSSecretAccessKey string
 	AWSSessionToken    string
+
+	// WebDir is the directory the frontend (web/index.html, styles.css,
+	// app.js) is served from. Relative to the working directory the
+	// binary is run from — "web" is correct when running `go run
+	// ./cmd/server` (or the built binary) from the project root; override
+	// if you deploy the binary elsewhere without the web/ folder alongside it.
+	WebDir string
 }
 
 // Load reads configuration from the environment and validates the fields
@@ -72,6 +79,7 @@ func Load() (*Config, error) {
 		AWSAccessKeyID:     os.Getenv("AWS_ACCESS_KEY_ID"),
 		AWSSecretAccessKey: os.Getenv("AWS_SECRET_ACCESS_KEY"),
 		AWSSessionToken:    os.Getenv("AWS_SESSION_TOKEN"),
+		WebDir:             getEnv("WEB_DIR", "web"),
 	}
 
 	if cfg.BmoniAPIKey == "" {

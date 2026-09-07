@@ -1,0 +1,425 @@
+/* ==========================================================================
+   SME Collection — a ledger brought online.
+   No shadows, no rounded pill badges, no gradients. Hairline rules do the
+   work cards usually do. Status is a color + a word. Amounts are the hero.
+   ========================================================================== */
+
+@font-face {
+  font-family: 'Fraunces';
+  src: local('Fraunces');
+}
+
+:root {
+  /* Color */
+  --ink: #12211F;
+  --ink-soft: #2B3E3B;
+  --paper: #F1EFE2;
+  --paper-raised: #E9E6D6;
+  --line: #C9C4AE;
+  --marigold: #E3A73E;
+  --marigold-ink: #7A5215;
+  --forest: #1F5C56;
+  --forest-bg: #E4EEEA;
+  --brick: #B3462C;
+  --brick-bg: #F5E5DF;
+  --muted: #6B7A76;
+
+  /* Type */
+  --font-display: 'Fraunces', Georgia, serif;
+  --font-body: 'IBM Plex Sans', -apple-system, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+
+  --radius: 3px;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+a { color: inherit; }
+
+button {
+  font-family: inherit;
+  font-size: inherit;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--marigold-ink);
+  outline-offset: 2px;
+}
+
+.money {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+/* ---- App shell ---- */
+
+#app {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  min-height: 100vh;
+}
+
+.rail {
+  border-right: 1px solid var(--line);
+  padding: 28px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+
+.rail-brand {
+  font-family: var(--font-display);
+  font-size: 21px;
+  font-weight: 600;
+}
+
+.rail-brand small {
+  display: block;
+  font-family: var(--font-body);
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 400;
+  margin-top: 2px;
+}
+
+.rail-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rail-nav button {
+  text-align: left;
+  background: none;
+  border: none;
+  color: var(--ink-soft);
+  padding: 9px 10px;
+  border-radius: var(--radius);
+  font-size: 14px;
+}
+
+.rail-nav button:hover { background: var(--paper-raised); }
+
+.rail-nav button.active {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.rail-footer {
+  margin-top: auto;
+  font-size: 12px;
+  color: var(--muted);
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+
+.main {
+  padding: 40px 48px;
+  max-width: 860px;
+}
+
+.view { display: none; }
+.view.active { display: block; }
+
+h1 {
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 600;
+  margin: 0 0 6px;
+}
+
+h2 {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 600;
+  margin: 0 0 14px;
+}
+
+.subhead {
+  color: var(--muted);
+  margin: 0 0 28px;
+  max-width: 52ch;
+}
+
+/* ---- Ledger blocks (replace "cards") ---- */
+
+.ledger {
+  border-top: 1px solid var(--ink);
+  margin-bottom: 32px;
+}
+
+.ledger-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  gap: 16px;
+}
+
+.ledger-row .label {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.ledger-row .value {
+  text-align: right;
+}
+
+/* ---- Stat row ---- */
+
+.stats {
+  display: flex;
+  gap: 40px;
+  margin-bottom: 36px;
+  flex-wrap: wrap;
+}
+
+.stat .num {
+  font-family: var(--font-mono);
+  font-size: 30px;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat .cap {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+/* ---- Forms ---- */
+
+.field {
+  margin-bottom: 16px;
+  max-width: 420px;
+}
+
+.field label {
+  display: block;
+  font-size: 13px;
+  color: var(--ink-soft);
+  margin-bottom: 5px;
+}
+
+.field input, .field select {
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: white;
+  font-family: inherit;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.field input:focus, .field select:focus {
+  border-color: var(--ink);
+}
+
+.field .hint {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+
+.row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  max-width: 420px;
+}
+.row-2 .field { max-width: none; }
+
+.btn {
+  display: inline-block;
+  background: var(--ink);
+  color: var(--paper);
+  border: none;
+  padding: 10px 18px;
+  border-radius: var(--radius);
+  font-size: 14px;
+  font-weight: 500;
+}
+.btn:hover { background: var(--ink-soft); }
+.btn:disabled { opacity: 0.5; cursor: default; }
+
+.btn-quiet {
+  background: none;
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+.btn-quiet:hover { background: var(--paper-raised); }
+
+/* ---- Status ---- */
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.status .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.status.paid .dot, .status.matched .dot, .status.active .dot,
+.status.submitted .dot, .status.completed .dot { background: var(--forest); }
+.status.paid, .status.matched, .status.active,
+.status.submitted, .status.completed { color: var(--forest); }
+
+.status.open .dot, .status.pending_kyc .dot, .status.pending_signature .dot { background: var(--marigold-ink); }
+.status.open, .status.pending_kyc, .status.pending_signature { color: var(--marigold-ink); }
+
+.status.expired .dot, .status.void .dot, .status.failed .dot { background: var(--brick); }
+.status.expired, .status.void, .status.failed { color: var(--brick); }
+
+/* ---- Empty state ---- */
+
+.empty {
+  padding: 32px 0;
+  color: var(--muted);
+  border-top: 1px solid var(--ink);
+  border-bottom: 1px solid var(--line);
+}
+
+.empty strong { display: block; color: var(--ink); margin-bottom: 4px; font-weight: 500; }
+
+/* ---- Banner (deposit account, errors) ---- */
+
+.banner {
+  background: var(--paper-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+  margin-bottom: 28px;
+}
+
+.banner .banner-label {
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.banner .banner-value {
+  font-family: var(--font-mono);
+  font-size: 19px;
+}
+
+.banner.error {
+  background: var(--brick-bg);
+  border-color: var(--brick);
+  color: var(--brick);
+  font-family: var(--font-body);
+  font-size: 14px;
+}
+
+.banner.success {
+  background: var(--forest-bg);
+  border-color: var(--forest);
+  color: var(--forest);
+  font-family: var(--font-body);
+  font-size: 14px;
+}
+
+/* ---- Modal ---- */
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(18, 33, 31, 0.5);
+  display: none;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 60px 20px;
+  z-index: 10;
+}
+.modal-backdrop.active { display: flex; }
+
+.modal {
+  background: var(--paper);
+  border: 1px solid var(--ink);
+  padding: 28px;
+  width: 100%;
+  max-width: 440px;
+}
+
+.modal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 18px;
+}
+
+.modal-close {
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 20px;
+  line-height: 1;
+  padding: 2px;
+}
+
+.actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+/* ---- Onboarding (pre-shell) ---- */
+
+.onboard {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.onboard-box {
+  width: 100%;
+  max-width: 420px;
+}
+
+.onboard-brand {
+  font-family: var(--font-display);
+  font-size: 26px;
+  margin-bottom: 6px;
+}
+
+/* ---- Responsive ---- */
+
+@media (max-width: 720px) {
+  #app { grid-template-columns: 1fr; }
+  .rail {
+    border-right: none;
+    border-bottom: 1px solid var(--line);
+    flex-direction: row;
+    align-items: center;
+    padding: 14px 16px;
+    gap: 20px;
+  }
+  .rail-nav { flex-direction: row; }
+  .rail-footer { display: none; }
+  .main { padding: 24px 20px; }
+  .row-2 { grid-template-columns: 1fr; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}

@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SME Collection</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- ============================================================
+     SCREEN 0 — Onboarding (no SME on record yet)
+     ============================================================ -->
+<div id="screen-onboard" class="onboard" hidden>
+  <div class="onboard-box">
+    <div class="onboard-brand">SME Collection</div>
+    <p class="subhead">Invoice your customers and collect payment straight to a Nigerian bank account in your business's name.</p>
+    <div id="onboard-error"></div>
+    <form id="form-onboard">
+      <div class="field">
+        <label for="ob-name">Business name</label>
+        <input id="ob-name" required placeholder="Ada's Fabrics">
+      </div>
+      <div class="field">
+        <label for="ob-email">Email</label>
+        <input id="ob-email" type="email" required placeholder="ada@adasfabrics.ng">
+      </div>
+      <button class="btn" type="submit">Create account</button>
+    </form>
+  </div>
+</div>
+
+<!-- ============================================================
+     SCREEN 1 — KYC (account created, Nigeria rail not active)
+     ============================================================ -->
+<div id="screen-kyc" class="onboard" hidden>
+  <div class="onboard-box" style="max-width: 480px;">
+    <div class="onboard-brand">Verify your business</div>
+    <p class="subhead">Nigerian regulation requires this before you can collect payments. It takes about two minutes — you'll need your BVN.</p>
+    <div id="kyc-error"></div>
+    <form id="form-kyc">
+      <div class="row-2">
+        <div class="field">
+          <label for="kyc-first">First name</label>
+          <input id="kyc-first" required>
+        </div>
+        <div class="field">
+          <label for="kyc-last">Last name</label>
+          <input id="kyc-last">
+        </div>
+      </div>
+      <div class="row-2">
+        <div class="field">
+          <label for="kyc-phone">Phone number</label>
+          <input id="kyc-phone" required placeholder="080…">
+        </div>
+        <div class="field">
+          <label for="kyc-dob">Date of birth</label>
+          <input id="kyc-dob" type="date" required>
+        </div>
+      </div>
+      <div class="field">
+        <label for="kyc-bvn">BVN (Bank Verification Number)</label>
+        <input id="kyc-bvn" required maxlength="11" placeholder="11 digits">
+        <div class="hint">Sandbox: use 22222222222</div>
+      </div>
+      <div class="field">
+        <label for="kyc-street">Street address</label>
+        <input id="kyc-street" required>
+      </div>
+      <div class="row-2">
+        <div class="field">
+          <label for="kyc-city">City</label>
+          <input id="kyc-city" required>
+        </div>
+        <div class="field">
+          <label for="kyc-state">State</label>
+          <input id="kyc-state" required placeholder="Lagos">
+        </div>
+      </div>
+      <div class="field">
+        <label for="kyc-postal">Postal code</label>
+        <input id="kyc-postal" required maxlength="6" placeholder="6 digits">
+      </div>
+      <button class="btn" type="submit" id="kyc-submit">Verify and activate</button>
+    </form>
+  </div>
+</div>
+
+<!-- ============================================================
+     APP SHELL — Overview / Invoices / Withdrawals
+     ============================================================ -->
+<div id="app" hidden>
+  <nav class="rail">
+    <div class="rail-brand" id="rail-business">
+      SME Collection
+      <small id="rail-business-name"></small>
+    </div>
+    <div class="rail-nav">
+      <button data-view="overview" class="active">Overview</button>
+      <button data-view="invoices">Invoices</button>
+      <button data-view="withdrawals">Withdrawals</button>
+    </div>
+    <div class="rail-footer">Sandbox environment</div>
+  </nav>
+
+  <main class="main">
+
+    <!-- ---------- Overview ---------- -->
+    <section class="view active" id="view-overview">
+      <h1>Overview</h1>
+      <p class="subhead">Where your business stands right now.</p>
+
+      <div id="overview-deposit-banner"></div>
+
+      <div class="stats" id="overview-stats"></div>
+
+      <h2>Recent invoices</h2>
+      <div id="overview-recent"></div>
+    </section>
+
+    <!-- ---------- Invoices ---------- -->
+    <section class="view" id="view-invoices">
+      <div style="display:flex; justify-content:space-between; align-items:baseline;">
+        <div>
+          <h1>Invoices</h1>
+          <p class="subhead">Every payment request you've sent, and whether it's been paid.</p>
+        </div>
+        <button class="btn" id="btn-new-invoice">New invoice</button>
+      </div>
+      <div id="invoices-list"></div>
+    </section>
+
+    <!-- ---------- Withdrawals ---------- -->
+    <section class="view" id="view-withdrawals">
+      <div style="display:flex; justify-content:space-between; align-items:baseline;">
+        <div>
+          <h1>Withdrawals</h1>
+          <p class="subhead">Move collected funds to your bank account.</p>
+        </div>
+        <button class="btn" id="btn-new-withdrawal">Withdraw funds</button>
+      </div>
+
+      <h2>Withdrawal accounts</h2>
+      <div id="withdrawal-accounts-list"></div>
+
+      <h2 style="margin-top:32px;">Withdrawal history</h2>
+      <div id="withdrawals-list"></div>
+    </section>
+
+  </main>
+</div>
+
+<!-- ============================================================
+     MODALS
+     ============================================================ -->
+
+<div class="modal-backdrop" id="modal-invoice">
+  <div class="modal">
+    <div class="modal-head">
+      <h2 style="margin:0;">New invoice</h2>
+      <button class="modal-close" data-close>&times;</button>
+    </div>
+    <div id="invoice-error"></div>
+    <form id="form-invoice">
+      <div class="field">
+        <label for="inv-amount">Amount (NGN)</label>
+        <input id="inv-amount" type="number" min="1" step="0.01" required placeholder="15000.00">
+      </div>
+      <div class="field">
+        <label for="inv-customer-name">Customer name</label>
+        <input id="inv-customer-name">
+      </div>
+      <div class="field">
+        <label for="inv-customer-email">Customer email</label>
+        <input id="inv-customer-email" type="email">
+      </div>
+      <div class="field">
+        <label for="inv-description">What's this for?</label>
+        <input id="inv-description" placeholder="2 yards of lace, custom order">
+      </div>
+      <div class="actions">
+        <button class="btn" type="submit">Create invoice</button>
+        <button class="btn btn-quiet" type="button" data-close>Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="modal-account">
+  <div class="modal">
+    <div class="modal-head">
+      <h2 style="margin:0;">Add withdrawal account</h2>
+      <button class="modal-close" data-close>&times;</button>
+    </div>
+    <div id="account-error"></div>
+    <form id="form-verify">
+      <div class="field">
+        <label for="acc-number">Account number</label>
+        <input id="acc-number" required maxlength="10">
+      </div>
+      <div class="field">
+        <label for="acc-bank-code">Bank code</label>
+        <input id="acc-bank-code" required placeholder="e.g. 058 for GTBank">
+      </div>
+      <div class="actions">
+        <button class="btn" type="submit" id="btn-verify">Verify account</button>
+      </div>
+    </form>
+    <form id="form-register" hidden>
+      <div class="field">
+        <label>Account holder</label>
+        <div class="banner" style="margin-bottom:0;">
+          <div class="banner-value" id="verified-name"></div>
+        </div>
+      </div>
+      <div class="field" style="margin-top:16px;">
+        <label for="acc-bank-name">Bank name</label>
+        <input id="acc-bank-name" required placeholder="e.g. GTBank">
+      </div>
+      <div class="actions">
+        <button class="btn" type="submit">Save account</button>
+        <button class="btn btn-quiet" type="button" data-close>Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="modal-withdraw">
+  <div class="modal">
+    <div class="modal-head">
+      <h2 style="margin:0;">Withdraw funds</h2>
+      <button class="modal-close" data-close>&times;</button>
+    </div>
+    <div id="withdraw-error"></div>
+    <form id="form-withdraw">
+      <div class="field">
+        <label for="wd-account">To account</label>
+        <select id="wd-account" required></select>
+      </div>
+      <div class="field">
+        <label for="wd-amount">Amount (NGN)</label>
+        <input id="wd-amount" type="number" min="1" step="0.01" required>
+      </div>
+      <div class="actions">
+        <button class="btn" type="submit">Sign and send</button>
+        <button class="btn btn-quiet" type="button" data-close>Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

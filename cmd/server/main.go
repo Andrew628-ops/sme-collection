@@ -96,6 +96,17 @@ func main() {
 		_, _ = w.Write([]byte("ok"))
 	})
 
+	// Frontend: served from cfg.WebDir (default "web"). Go's ServeMux
+	// resolves the most specific matching pattern regardless of
+	// registration order, so this catch-all "/" never shadows the
+	// /api/... and /webhooks/... patterns above.
+	if _, err := os.Stat(cfg.WebDir); err != nil {
+		log.Warn("web directory not found — frontend will not be served", "web_dir", cfg.WebDir, "error", err)
+	} else {
+		mux.Handle("/", http.FileServer(http.Dir(cfg.WebDir)))
+		log.Info("serving frontend", "web_dir", cfg.WebDir)
+	}
+
 	addr := ":" + cfg.Port
 	log.Info("starting server", "addr", addr, "bmoni_base_url", cfg.BmoniBaseURL)
 	if err := http.ListenAndServe(addr, mux); err != nil {
