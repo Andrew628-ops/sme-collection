@@ -19,7 +19,10 @@ var ErrNotFound = errors.New("store: not found")
 type SME struct {
 	ID           string // our own primary key (uuid)
 	BusinessName string
+	FirstName    string // the business owner's name — required by BMONI at user creation
+	LastName     string
 	Email        string
+	PhoneNumber  string
 	CreatedAt    time.Time
 
 	// BMONI linkage

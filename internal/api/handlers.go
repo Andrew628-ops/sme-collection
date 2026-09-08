@@ -75,20 +75,28 @@ func (s *Server) Routes(mux *http.ServeMux) {
 func (s *Server) handleOnboardSME(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		BusinessName string `json:"businessName"`
+		FirstName    string `json:"firstName"`
+		LastName     string `json:"lastName"`
 		Email        string `json:"email"`
+		PhoneNumber  string `json:"phoneNumber"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		httpError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
-	if req.BusinessName == "" || req.Email == "" {
-		httpError(w, http.StatusBadRequest, "businessName and email are required")
+	if req.BusinessName == "" || req.FirstName == "" || req.Email == "" || req.PhoneNumber == "" {
+		httpError(w, http.StatusBadRequest, "businessName, firstName, email, and phoneNumber are required")
 		return
 	}
 
 	ctx := r.Context()
 
-	bmoniUserID, err := s.BMONI.CreateUser(ctx)
+	bmoniUserID, err := s.BMONI.CreateUser(ctx, bmoni.CreateUserParams{
+		FirstName:   req.FirstName,
+		LastName:    req.LastName,
+		Email:       req.Email,
+		PhoneNumber: req.PhoneNumber,
+	})
 	if err != nil {
 		s.Log.Error("bmoni create user failed", "error", err)
 		httpError(w, http.StatusBadGateway, "could not create BMONI user")
@@ -135,7 +143,10 @@ func (s *Server) handleOnboardSME(w http.ResponseWriter, r *http.Request) {
 	sme := &store.SME{
 		ID:               newID(),
 		BusinessName:     req.BusinessName,
+		FirstName:        req.FirstName,
+		LastName:         req.LastName,
 		Email:            req.Email,
+		PhoneNumber:      req.PhoneNumber,
 		CreatedAt:        time.Now().UTC(),
 		BmoniUserID:      bmoniUserID,
 		OwnerAddress:     key.Address(),

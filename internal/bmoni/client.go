@@ -49,26 +49,44 @@ func (e *APIError) Error() string {
 	return fmt.Sprintf("bmoni: unexpected status %d: %s", e.StatusCode, e.Body)
 }
 
-func (c *Client) do(ctx context.Context, method, path string, body any, out any) error {
+// newJSONRequest builds (but does not execute) a JSON request. Used by
+// methods that need the raw response body themselves (to self-diagnose an
+// unexpected shape) rather than delegating straight to do().
+func (c *Client) newJSONRequest(ctx context.Context, method, path string, body any) (*http.Request, error) {
 	var reader io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
 		if err != nil {
-			return fmt.Errorf("marshal request body: %w", err)
+			return nil, fmt.Errorf("marshal request body: %w", err)
 		}
 		reader = bytes.NewReader(b)
 	}
-
 	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, reader)
 	if err != nil {
-		return fmt.Errorf("build request: %w", err)
+		return nil, fmt.Errorf("build request: %w", err)
 	}
 	req.Header.Set("x-api-key", c.apiKey)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	return req, nil
+}
 
-	return c.doRequest(req, out)
+func (c *Client) do(ctx context.Context, method, path string, body any, out any) error {
+	req, err := c.newJSONRequest(ctx, method, path, body)
+	if err != nil {
+		return err
+	}
+	respBody, err := c.doRequest(req)
+	if err != nil {
+		return err
+	}
+	if out != nil && len(respBody) > 0 {
+		if err := json.Unmarshal(respBody, out); err != nil {
+			return fmt.Errorf("decode response: %w (body: %s)", err, respBody)
+		}
+	}
+	return nil
 }
 
 // UploadFile is a single file to attach to a multipart KYC document upload.
@@ -115,27 +133,10 @@ func (c *Client) doMultipart(ctx context.Context, path string, fields map[string
 	req.Header.Set("x-api-key", c.apiKey)
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 
-	return c.doRequest(req, out)
-}
-
-// doRequest executes an already-built request and decodes a JSON response,
-// shared by the JSON (do) and multipart (doMultipart) paths.
-func (c *Client) doRequest(req *http.Request, out any) error {
-	resp, err := c.http.Do(req)
+	respBody, err := c.doRequest(req)
 	if err != nil {
-		return fmt.Errorf("bmoni request failed: %w", err)
+		return err
 	}
-	defer resp.Body.Close()
-
-	respBody, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return fmt.Errorf("read response body: %w", err)
-	}
-
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return &APIError{StatusCode: resp.StatusCode, Body: respBody}
-	}
-
 	if out != nil && len(respBody) > 0 {
 		if err := json.Unmarshal(respBody, out); err != nil {
 			return fmt.Errorf("decode response: %w (body: %s)", err, respBody)
@@ -144,24 +145,108 @@ func (c *Client) doRequest(req *http.Request, out any) error {
 	return nil
 }
 
+// doRequest executes an already-built request and returns the raw response
+// body — shared by the JSON (do) and multipart (doMultipart) paths, each of
+// which decodes it into their own typed `out`. Kept raw here (rather than
+// decoding once, generically) so callers like CreateUser can validate a
+// decoded field against the raw body when something looks wrong, instead
+// of guessing blind at BMONI's actual response shape.
+func (c *Client) doRequest(req *http.Request) ([]byte, error) {
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("bmoni request failed: %w", err)
+	}
+	defer resp.Body.Close()
+
+	respBody, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("read response body: %w", err)
+	}
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, &APIError{StatusCode: resp.StatusCode, Body: respBody}
+	}
+
+	return respBody, nil
+}
+
 // ---- Stage 1: create user ----
 
+// CreateUserResponse matches BMONI's actual response shape — confirmed
+// against a real sandbox response. Note there is NO {"success","data"}
+// envelope here; the user object sits directly under "user". Other
+// endpoints in this file were built against that assumed envelope before
+// this was confirmed otherwise — treat any of them with the same
+// suspicion until each has been checked against a real response the way
+// this one now is.
 type CreateUserResponse struct {
-	Success bool `json:"success"`
-	Data    struct {
+	User struct {
+		ID          string `json:"id"`
 		BmoniUserID string `json:"bmoniUserId"`
-	} `json:"data"`
+		FirstName   string `json:"firstName"`
+		LastName    string `json:"lastName"`
+		Email       string `json:"email"`
+		PhoneNumber string `json:"phoneNumber"`
+	} `json:"user"`
+}
+
+// CreateUserParams are the fields BMONI's own validation requires at user
+// creation — confirmed against a real sandbox 400 response (BMONI doesn't
+// document these as required in the reference text, but rejects an empty
+// body with "firstName should not be empty", "email must be an email",
+// "phoneNumber should not be empty"). LastName is accepted but wasn't
+// flagged as required by that same error; include it if you have it.
+type CreateUserParams struct {
+	FirstName   string
+	LastName    string
+	Email       string
+	PhoneNumber string
 }
 
 // CreateUser registers a new BMONI user (in this product: one per onboarding
 // SME) and returns the id that scopes every later call. Persist it —
 // re-creating the user on a retry forks the wallet history.
-func (c *Client) CreateUser(ctx context.Context) (string, error) {
-	var out CreateUserResponse
-	if err := c.do(ctx, http.MethodPost, "/v1/users", nil, &out); err != nil {
+//
+// If BMONI's actual response doesn't put the id at data.bmoniUserId, this
+// returns an error containing the raw response body rather than silently
+// handing back an empty string — an empty user id causes every subsequent
+// call to build a malformed URL (e.g. /v1/users//smart-wallets/...), which
+// surfaces as a confusing 404 several steps later instead of a clear error
+// here.
+func (c *Client) CreateUser(ctx context.Context, p CreateUserParams) (string, error) {
+	body := map[string]string{
+		"firstName":   p.FirstName,
+		"email":       p.Email,
+		"phoneNumber": p.PhoneNumber,
+	}
+	if p.LastName != "" {
+		body["lastName"] = p.LastName
+	}
+
+	b, err := json.Marshal(body)
+	if err != nil {
+		return "", fmt.Errorf("marshal request body: %w", err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/v1/users", bytes.NewReader(b))
+	if err != nil {
+		return "", fmt.Errorf("build request: %w", err)
+	}
+	req.Header.Set("x-api-key", c.apiKey)
+	req.Header.Set("Content-Type", "application/json")
+
+	respBody, err := c.doRequest(req)
+	if err != nil {
 		return "", err
 	}
-	return out.Data.BmoniUserID, nil
+
+	var out CreateUserResponse
+	if err := json.Unmarshal(respBody, &out); err != nil {
+		return "", fmt.Errorf("decode response: %w (body: %s)", err, respBody)
+	}
+	if out.User.BmoniUserID == "" {
+		return "", fmt.Errorf("bmoni: create user succeeded but no id found at user.bmoniUserId — actual response: %s", respBody)
+	}
+	return out.User.BmoniUserID, nil
 }
 
 // ---- Stage 2: provision the smart wallet ----
@@ -171,9 +256,18 @@ type OwnerProofChallenge struct {
 	Message     string `json:"message"`
 }
 
+// ownerProofChallengeResponse is UNVERIFIED against a real response — built
+// against the same {"success","data"} envelope assumption that turned out
+// to be wrong for CreateUser. RequestOwnerProofChallenge checks the result
+// and fails with the raw body if this guess is also wrong, rather than
+// silently returning an empty ChallengeID/Message.
 type ownerProofChallengeResponse struct {
 	Success bool                `json:"success"`
 	Data    OwnerProofChallenge `json:"data"`
+	// Fallback shape, in case this endpoint also has no envelope (as
+	// CreateUser's turned out not to) — fields would sit directly at the
+	// top level.
+	OwnerProofChallenge
 }
 
 // RequestOwnerProofChallenge asks BMONI for the EIP-191 message the owner
@@ -185,24 +279,49 @@ func (c *Client) RequestOwnerProofChallenge(ctx context.Context, userID, currenc
 		"currency":         currency,
 		"userOwnerAddress": ownerAddress,
 	}
-	var out ownerProofChallengeResponse
-	if err := c.do(ctx, http.MethodPost, path, body, &out); err != nil {
+
+	req, err := c.newJSONRequest(ctx, http.MethodPost, path, body)
+	if err != nil {
 		return nil, err
 	}
-	return &out.Data, nil
+	respBody, err := c.doRequest(req)
+	if err != nil {
+		return nil, err
+	}
+
+	var out ownerProofChallengeResponse
+	if err := json.Unmarshal(respBody, &out); err != nil {
+		return nil, fmt.Errorf("decode response: %w (body: %s)", err, respBody)
+	}
+
+	result := out.Data
+	if result.ChallengeID == "" && out.OwnerProofChallenge.ChallengeID != "" {
+		result = out.OwnerProofChallenge
+	}
+	if result.ChallengeID == "" || result.Message == "" {
+		return nil, fmt.Errorf("bmoni: owner proof challenge response missing challengeId/message — actual response: %s", respBody)
+	}
+	return &result, nil
 }
 
+// SmartWallet matches BMONI's actual create-managed-wallet response —
+// confirmed against a real sandbox response. Note it's a bare object (no
+// success/data envelope, same as CreateUser), the address field is called
+// "walletAddress" not "address", and activity is a boolean ("isActive")
+// rather than a status string.
 type SmartWallet struct {
 	ID       string `json:"id"`
-	Address  string `json:"address"`
-	Chain    string `json:"chain"`
+	Address  string `json:"walletAddress"`
 	Currency string `json:"currency"`
-	Status   string `json:"status"`
+	IsActive bool   `json:"isActive"`
 }
 
+// createManagedWalletResponse is UNVERIFIED against a real response — see
+// ownerProofChallengeResponse's doc comment; same caveat applies.
 type createManagedWalletResponse struct {
 	Success bool        `json:"success"`
 	Data    SmartWallet `json:"data"`
+	SmartWallet
 }
 
 // CreateManagedWallet deploys the smart wallet server-side once the owner
@@ -215,11 +334,29 @@ func (c *Client) CreateManagedWallet(ctx context.Context, userID, currency, owne
 		"ownerProofChallengeId": challengeID,
 		"ownerProofSignature":   signature,
 	}
-	var out createManagedWalletResponse
-	if err := c.do(ctx, http.MethodPost, path, body, &out); err != nil {
+
+	req, err := c.newJSONRequest(ctx, http.MethodPost, path, body)
+	if err != nil {
 		return nil, err
 	}
-	return &out.Data, nil
+	respBody, err := c.doRequest(req)
+	if err != nil {
+		return nil, err
+	}
+
+	var out createManagedWalletResponse
+	if err := json.Unmarshal(respBody, &out); err != nil {
+		return nil, fmt.Errorf("decode response: %w (body: %s)", err, respBody)
+	}
+
+	result := out.Data
+	if result.ID == "" && out.SmartWallet.ID != "" {
+		result = out.SmartWallet
+	}
+	if result.ID == "" || result.Address == "" {
+		return nil, fmt.Errorf("bmoni: create managed wallet response missing id/address — actual response: %s", respBody)
+	}
+	return &result, nil
 }
 
 // ---- Stage 3/4: KYC + Nigeria rail activation ----

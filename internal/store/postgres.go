@@ -64,13 +64,13 @@ func (p *PostgresStore) DB() *sql.DB {
 func (p *PostgresStore) Create(ctx context.Context, s *SME) error {
 	const q = `
 		INSERT INTO smes (
-			id, business_name, email, created_at,
+			id, business_name, first_name, last_name, email, phone_number, created_at,
 			bmoni_user_id, owner_address, smart_wallet_id,
 			ngn_wallet_address, onboarding_status,
 			ngn_account_number, ngn_bank_name
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`
 	_, err := p.db.ExecContext(ctx, q,
-		s.ID, s.BusinessName, s.Email, s.CreatedAt,
+		s.ID, s.BusinessName, s.FirstName, s.LastName, s.Email, s.PhoneNumber, s.CreatedAt,
 		s.BmoniUserID, s.OwnerAddress, s.SmartWalletID,
 		s.NGNWalletAddress, s.OnboardingStatus,
 		s.NGNAccountNumber, s.NGNBankName,
@@ -83,7 +83,7 @@ func (p *PostgresStore) Create(ctx context.Context, s *SME) error {
 
 func (p *PostgresStore) Get(ctx context.Context, id string) (*SME, error) {
 	const q = `
-		SELECT id, business_name, email, created_at,
+		SELECT id, business_name, first_name, last_name, email, phone_number, created_at,
 			bmoni_user_id, owner_address, smart_wallet_id,
 			ngn_wallet_address, onboarding_status,
 			ngn_account_number, ngn_bank_name
@@ -93,7 +93,7 @@ func (p *PostgresStore) Get(ctx context.Context, id string) (*SME, error) {
 
 func (p *PostgresStore) GetByBmoniUserID(ctx context.Context, bmoniUserID string) (*SME, error) {
 	const q = `
-		SELECT id, business_name, email, created_at,
+		SELECT id, business_name, first_name, last_name, email, phone_number, created_at,
 			bmoni_user_id, owner_address, smart_wallet_id,
 			ngn_wallet_address, onboarding_status,
 			ngn_account_number, ngn_bank_name
@@ -104,13 +104,13 @@ func (p *PostgresStore) GetByBmoniUserID(ctx context.Context, bmoniUserID string
 func (p *PostgresStore) Update(ctx context.Context, s *SME) error {
 	const q = `
 		UPDATE smes SET
-			business_name = $2, email = $3,
-			bmoni_user_id = $4, owner_address = $5, smart_wallet_id = $6,
-			ngn_wallet_address = $7, onboarding_status = $8,
-			ngn_account_number = $9, ngn_bank_name = $10
+			business_name = $2, first_name = $3, last_name = $4, email = $5, phone_number = $6,
+			bmoni_user_id = $7, owner_address = $8, smart_wallet_id = $9,
+			ngn_wallet_address = $10, onboarding_status = $11,
+			ngn_account_number = $12, ngn_bank_name = $13
 		WHERE id = $1`
 	res, err := p.db.ExecContext(ctx, q,
-		s.ID, s.BusinessName, s.Email,
+		s.ID, s.BusinessName, s.FirstName, s.LastName, s.Email, s.PhoneNumber,
 		s.BmoniUserID, s.OwnerAddress, s.SmartWalletID,
 		s.NGNWalletAddress, s.OnboardingStatus,
 		s.NGNAccountNumber, s.NGNBankName,
@@ -124,7 +124,7 @@ func (p *PostgresStore) Update(ctx context.Context, s *SME) error {
 func (p *PostgresStore) scanSME(row *sql.Row) (*SME, error) {
 	var s SME
 	err := row.Scan(
-		&s.ID, &s.BusinessName, &s.Email, &s.CreatedAt,
+		&s.ID, &s.BusinessName, &s.FirstName, &s.LastName, &s.Email, &s.PhoneNumber, &s.CreatedAt,
 		&s.BmoniUserID, &s.OwnerAddress, &s.SmartWalletID,
 		&s.NGNWalletAddress, &s.OnboardingStatus,
 		&s.NGNAccountNumber, &s.NGNBankName,

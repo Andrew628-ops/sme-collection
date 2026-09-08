@@ -8,7 +8,10 @@
 CREATE TABLE IF NOT EXISTS smes (
     id                 TEXT PRIMARY KEY,
     business_name      TEXT NOT NULL,
+    first_name         TEXT NOT NULL DEFAULT '',
+    last_name          TEXT NOT NULL DEFAULT '',
     email              TEXT NOT NULL UNIQUE,
+    phone_number       TEXT NOT NULL DEFAULT '',
     created_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
 
     bmoni_user_id       TEXT NOT NULL UNIQUE,

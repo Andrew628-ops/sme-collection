@@ -85,8 +85,17 @@ async function boot() {
     $('#rail-business-name').textContent = state.sme.businessName;
     showView('overview');
   } else {
+    prefillKYC(state.sme);
     setScreen('screen-kyc');
   }
+}
+
+// Pre-fill what onboarding already collected so the person isn't asked
+// for their name and phone number a second time on the KYC screen.
+function prefillKYC(sme) {
+  $('#kyc-first').value = sme.firstName || '';
+  $('#kyc-last').value = sme.lastName || '';
+  $('#kyc-phone').value = sme.phoneNumber || '';
 }
 
 // --------------------------------------------------------- onboarding ----
@@ -98,11 +107,15 @@ $('#form-onboard').addEventListener('submit', async (e) => {
   try {
     const sme = await api('POST', '/api/smes', {
       businessName: $('#ob-name').value.trim(),
+      firstName: $('#ob-first').value.trim(),
+      lastName: $('#ob-last').value.trim(),
       email: $('#ob-email').value.trim(),
+      phoneNumber: $('#ob-phone').value.trim(),
     });
     state.sme = sme;
     state.smeId = sme.id;
     localStorage.setItem('smeId', sme.id);
+    prefillKYC(sme);
     setScreen('screen-kyc');
   } catch (err) {
     showError(errBox, err.message);
